@@ -284,8 +284,28 @@ def get_singularity_tasks():
 
         tasks = [normalize_singularity_task(t) for t in raw_tasks]
 
-        # Drop completed (archived) and deleted tasks
-        tasks = [t for t in tasks if not t['done']]
+        today = datetime.now().date()
+
+        def is_visible(task):
+            # Completed (archived) or deleted
+            if task['done']:
+                return False
+            # Recurrence master template — a series definition, not a real task.
+            # Only its generated instances should be shown.
+            if task['is_recurrence_template']:
+                return False
+            # Deferred task whose start date hasn't arrived yet.
+            # Once start is today or in the past (e.g. an overdue review), it shows.
+            start = task.get('start_date')
+            if start:
+                try:
+                    if datetime.strptime(start, '%Y-%m-%d').date() > today:
+                        return False
+                except (ValueError, TypeError):
+                    pass
+            return True
+
+        tasks = [t for t in tasks if is_visible(t)]
 
         # Sort: high priority first, then by date
         def sort_key(task):
@@ -326,11 +346,29 @@ def normalize_singularity_task(task):
         or task.get('journalDate') or task.get('deleteDate')
     )
 
+    # A recurrence master template carries a 'recurrence' object but has no
+    # 'recurrenceGeneratorId' (that field marks the generated instances).
+    is_recurrence_template = bool(task.get('recurrence'))
+
+    # Normalized start date (YYYY-MM-DD) used to hide not-yet-started tasks.
+    start_date = None
+    raw_start = task.get('start')
+    if raw_start:
+        try:
+            if isinstance(raw_start, (int, float)) or str(raw_start).isdigit():
+                start_date = datetime.fromtimestamp(int(raw_start) / 1000).strftime('%Y-%m-%d')
+            else:
+                start_date = str(raw_start)[:10]
+        except (ValueError, OSError, TypeError):
+            start_date = None
+
     return {
         'content': task.get('title', '').strip(),
         'priority': priority_map.get(sing_priority, 1),
         'due': due,
         'done': done,
+        'is_recurrence_template': is_recurrence_template,
+        'start_date': start_date,
     }
 
 def get_weather():
@@ -562,17 +600,15 @@ def create_task_image(tasks, scroll_offset=0):
         task_name = task['content']
         priority = task.get('priority', 1)
         due_date = task.get('due')
-        _, overdue, is_today = deadline_info(due_date)
+        _, _, is_today = deadline_info(due_date)
 
-        # Determine the color
-        if overdue:
-            color = (255, 60, 60)    # Red for overdue
-        elif is_today:
+        # Determine the color (no red — calm palette only)
+        if is_today:
             color = (255, 255, 100)  # Yellow for due today
         elif priority == 4:
-            color = (255, 100, 100)  # Red for high priority
+            color = (255, 180, 100)  # Orange for high priority
         elif priority == 3:
-            color = (255, 180, 100)  # Orange for medium
+            color = (255, 210, 130)  # Light orange for medium
         else:
             color = (150, 150, 255)  # Blue for normal
 
@@ -661,17 +697,15 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
         task_name = task['content']
         priority = task.get('priority', 1)
         due_date = task.get('due')
-        _, overdue, is_today = deadline_info(due_date)
+        _, _, is_today = deadline_info(due_date)
 
-        # Determine the color
-        if overdue:
-            color = (255, 60, 60)    # Red for overdue
-        elif is_today:
+        # Determine the color (no red — calm palette only)
+        if is_today:
             color = (255, 255, 100)  # Yellow for due today
         elif priority == 4:
-            color = (255, 100, 100)  # Red for high priority
+            color = (255, 180, 100)  # Orange for high priority
         elif priority == 3:
-            color = (255, 180, 100)  # Orange for medium
+            color = (255, 210, 130)  # Light orange for medium
         else:
             color = (150, 150, 255)  # Blue for normal
 
