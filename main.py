@@ -7,35 +7,35 @@ from datetime import datetime
 import io
 import base64
 
-# Загружаем .env, если установлен python-dotenv (необязательная зависимость)
+# Load .env if python-dotenv is installed (optional dependency)
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
 
-# === Настройки (из переменных окружения / .env) ===
+# === Settings (from environment variables / .env) ===
 PIXOO_IP = os.environ.get("PIXOO_IP", "192.168.0.13")
 
 # Singularity App API (https://singularity-app.com/wiki/api/)
-# Токен создаётся на https://me.singularity-app.com → раздел "API Access".
-# Требуется подписка Pro Elite.
+# Create a token at https://me.singularity-app.com → "API Access" section.
+# Requires a Pro Elite subscription.
 SINGULARITY_API_URL = os.environ.get("SINGULARITY_API_URL", "https://api.singularity-app.com/v2")
 SINGULARITY_TOKEN = os.environ.get("SINGULARITY_TOKEN", "")
 
 WEATHER_API_KEY = os.environ.get("WEATHER_API_KEY", "")
 CITY = os.environ.get("CITY", "Warsaw")
 
-# Nightscout API настройки
+# Nightscout API settings
 NIGHTSCOUT_URL = os.environ.get("NIGHTSCOUT_URL", "")
 NIGHTSCOUT_TOKEN = os.environ.get("NIGHTSCOUT_TOKEN", "")
 
-# Единицы измерения сахара: "mg/dL" или "mmol/L"
+# Glucose units: "mg/dL" or "mmol/L"
 GLUCOSE_UNITS = os.environ.get("GLUCOSE_UNITS", "mmol/L")
 
 pixoo = Pixoo(PIXOO_IP)
 
-# Пиксельный шрифт 5x7 (можно нарисовать вручную)
+# 5x7 pixel font (hand-drawn)
 PIXEL_FONT_5x7 = {
     'A': [[0,1,1,1,0],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1]],
     'B': [[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
@@ -63,7 +63,7 @@ PIXEL_FONT_5x7 = {
     'X': [[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,1,0,1,0],[1,0,0,0,1]],
     'Y': [[1,0,0,0,1],[0,1,0,1,0],[0,0,1,0,0],[0,0,1,0,0],[0,0,1,0,0]],
     'Z': [[1,1,1,1,1],[0,0,0,1,0],[0,0,1,0,0],[0,1,0,0,0],[1,1,1,1,1]],
-    # Маленькие буквы (будут отображаться как большие)
+    # Lowercase letters (rendered the same as uppercase)
     'a': [[0,1,1,1,0],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1]],
     'b': [[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
     'c': [[0,1,1,1,1],[1,0,0,0,0],[1,0,0,0,0],[1,0,0,0,0],[0,1,1,1,1]],
@@ -107,12 +107,12 @@ PIXEL_FONT_5x7 = {
     '!': [[1],[1],[1],[0],[1]],
     '(': [[0,1],[1,0],[1,0],[1,0],[0,1]],
     ')': [[1,0],[0,1],[0,1],[0,1],[1,0]],
-    # Символы трендов (настоящие стрелки)
+    # Trend symbols (actual arrows)
     '↗': [[0,0,0,0,1],[0,0,0,1,1],[0,0,1,0,1],[0,1,0,0,0],[1,0,0,0,0]],
     '↘': [[1,0,0,0,0],[0,1,0,0,0],[0,0,1,0,1],[0,0,0,1,1],[0,0,0,0,1]],
     '→': [[0,0,0,0,0],[0,0,0,1,1],[1,1,1,1,1],[0,0,0,1,1],[0,0,0,0,0]],
 
-    # Кириллические символы (русские буквы)
+    # Cyrillic characters (uppercase Russian letters)
     'А': [[0,1,1,1,0],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1]],
     'Б': [[1,1,1,1,1],[1,0,0,0,0],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
     'В': [[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
@@ -147,7 +147,7 @@ PIXEL_FONT_5x7 = {
     'Ю': [[1,0,1,1,0],[1,0,1,0,1],[1,1,1,0,1],[1,0,1,0,1],[1,0,1,1,0]],
     'Я': [[0,1,1,1,1],[1,0,0,0,1],[0,1,1,1,1],[0,0,1,0,1],[1,0,0,1,1]],
 
-    # Маленькие русские буквы
+    # Lowercase Russian letters
     'а': [[0,0,0,0,0],[0,1,1,1,0],[0,0,0,0,1],[0,1,1,1,1],[1,0,0,0,1]],
     'б': [[1,1,1,1,0],[1,0,0,0,0],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
     'в': [[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0],[1,0,0,0,1],[1,1,1,1,0]],
@@ -184,8 +184,8 @@ PIXEL_FONT_5x7 = {
 }
 
 def draw_pixel_char(draw, char, x, y, color, scale=1):
-    """Рисует символ пиксельным шрифтом"""
-    # Проверяем, есть ли символ в шрифте (сначала как есть, потом в верхнем регистре)
+    """Draw a single character using the pixel font"""
+    # Look up the character in the font (as-is first, then uppercase)
     if char not in PIXEL_FONT_5x7:
         char = char.upper()
         if char not in PIXEL_FONT_5x7:
@@ -202,25 +202,25 @@ def draw_pixel_char(draw, char, x, y, color, scale=1):
                         for sy in range(scale):
                             draw.point((x + col_idx*scale + sx, y + row_idx*scale + sy), fill=color)
 
-    return len(pattern[0]) if pattern else 3  # Возвращаем ширину символа
+    return len(pattern[0]) if pattern else 3  # Return the character width
 
 def draw_pixel_text(draw, text, x, y, color, scale=1, spacing=1):
-    """Рисует текст пиксельным шрифтом"""
+    """Draw text using the pixel font"""
     current_x = x
     for char in text:
         width = draw_pixel_char(draw, char, current_x, y, color, scale)
         current_x += (width + spacing) * scale
 
 def draw_scrolling_text(draw, text, x, y, max_width, color, scroll_offset=0, scale=1, spacing=1):
-    """Рисует текст с прокруткой"""
+    """Draw text with horizontal scrolling"""
     text_width = get_text_width(text, scale, spacing)
 
     if text_width <= max_width:
-        # Текст помещается, рисуем как обычно
+        # Text fits, draw it normally
         draw_pixel_text(draw, text, x, y, color, scale, spacing)
     else:
-        # Текст не помещается, нужно прокручивать
-        # Вычисляем, сколько символов помещается
+        # Text doesn't fit, it needs to scroll
+        # Compute how many characters fit on screen
         chars_per_screen = 0
         current_width = 0
 
@@ -230,30 +230,30 @@ def draw_scrolling_text(draw, text, x, y, max_width, color, scroll_offset=0, sca
                 current_width += char_width
                 chars_per_screen += 1
             else:
-                # Если это последний символ и он почти помещается, включаем его
+                # If this is the last character and it almost fits, include it
                 if i == len(text) - 1 and current_width + char_width <= max_width + 2:
                     chars_per_screen += 1
                 break
 
-        # Убеждаемся, что у нас есть хотя бы один символ
+        # Make sure we have at least one character
         if chars_per_screen == 0:
             chars_per_screen = 1
 
-        # Определяем начальную позицию для прокрутки
+        # Determine the starting position for scrolling
         max_scroll_positions = len(text) - chars_per_screen + 1
         if max_scroll_positions <= 0:
             max_scroll_positions = 1
         start_pos = scroll_offset % max_scroll_positions
 
-        # Рисуем видимую часть текста
+        # Draw the visible portion of the text
         visible_text = text[start_pos:start_pos + chars_per_screen]
         draw_pixel_text(draw, visible_text, x, y, color, scale, spacing)
 
 def get_text_width(text, scale=1, spacing=1):
-    """Вычисляет ширину текста в пикселях"""
+    """Compute the width of text in pixels"""
     width = 0
     for char in text:
-        # Проверяем символ как есть, потом в верхнем регистре
+        # Check the character as-is, then uppercase
         if char in PIXEL_FONT_5x7:
             char_width = len(PIXEL_FONT_5x7[char][0]) if PIXEL_FONT_5x7[char] else 3
         elif char.upper() in PIXEL_FONT_5x7:
@@ -261,10 +261,10 @@ def get_text_width(text, scale=1, spacing=1):
         else:
             char_width = 3
         width += (char_width + spacing) * scale
-    return width - spacing * scale  # Убираем последний пробел
+    return width - spacing * scale  # Remove the trailing space
 
 def get_singularity_tasks():
-    """Получаем задачи из Singularity App (https://singularity-app.com/wiki/api/)"""
+    """Fetch tasks from Singularity App (https://singularity-app.com/wiki/api/)"""
     url = f"{SINGULARITY_API_URL}/task"
     headers = {
         "Authorization": f"Bearer {SINGULARITY_TOKEN}",
@@ -274,41 +274,41 @@ def get_singularity_tasks():
     try:
         response = requests.get(url, headers=headers, timeout=10)
         if response.status_code != 200:
-            print(f"Ошибка API Singularity: {response.status_code}")
-            return None  # None = сбой связи (в отличие от пустого списка задач)
+            print(f"Singularity API error: {response.status_code}")
+            return None  # None = connection failure (as opposed to an empty task list)
 
         raw_tasks = response.json()
-        # API отдаёт объект {"tasks": [...]}; на всякий случай поддержим list и data/items
+        # The API returns an object {"tasks": [...]}; also support list and data/items just in case
         if isinstance(raw_tasks, dict):
             raw_tasks = raw_tasks.get('tasks') or raw_tasks.get('data') or raw_tasks.get('items') or []
 
         tasks = [normalize_singularity_task(t) for t in raw_tasks]
 
-        # Отбрасываем выполненные (в архиве) и удалённые задачи
+        # Drop completed (archived) and deleted tasks
         tasks = [t for t in tasks if not t['done']]
 
-        # Сортируем: сначала высокий приоритет, затем по дате
+        # Sort: high priority first, then by date
         def sort_key(task):
             due_info = task.get('due')
             due_date = due_info.get('date', 'z') if due_info else 'z'
             return (-task.get('priority', 1), due_date)
 
         tasks.sort(key=sort_key)
-        return tasks  # Полный список; на экран берутся первые 3
+        return tasks  # Full list; only the first 3 are shown on screen
     except Exception as e:
-        print(f"Ошибка получения задач: {e}")
-        return None  # None = сбой связи
+        print(f"Error fetching tasks: {e}")
+        return None  # None = connection failure
 
 def normalize_singularity_task(task):
-    """Приводим задачу Singularity к общему формату UI.
+    """Normalize a Singularity task to the common UI format.
 
-    Singularity priority: 0=высокий, 1=обычный, 2=низкий.
-    Внутренний UI использует шкалу Todoist: 4=высокий, 3=средний, 1=обычный.
+    Singularity priority: 0=high, 1=normal, 2=low.
+    The internal UI uses the Todoist scale: 4=high, 3=medium, 1=normal.
     """
     priority_map = {0: 4, 1: 1, 2: 1}
     sing_priority = task.get('priority', 1)
 
-    # Срок: deadline может быть ISO-строкой или epoch (мс). Иначе пробуем start.
+    # Due date: deadline may be an ISO string or an epoch (ms). Otherwise try start.
     due = None
     raw_due = task.get('deadline') or task.get('start')
     if raw_due:
@@ -334,7 +334,7 @@ def normalize_singularity_task(task):
     }
 
 def get_weather():
-    """Получаем погоду"""
+    """Fetch the current weather"""
     try:
         url = f"http://api.openweathermap.org/data/2.5/weather?q={CITY}&appid={WEATHER_API_KEY}&units=metric"
         response = requests.get(url, timeout=5)
@@ -346,27 +346,27 @@ def get_weather():
         else:
             return None
     except Exception as e:
-        print(f"Ошибка получения погоды: {e}")
+        print(f"Error fetching weather: {e}")
         return None
 
 def convert_glucose_units(glucose_mg_dl, target_units):
-    """Конвертирует уровень сахара между единицами измерения"""
+    """Convert a glucose level between units"""
     if target_units == "mmol/L":
-        # Конвертация из mg/dL в mmol/L: разделить на 18.0182
+        # Convert from mg/dL to mmol/L: divide by 18.0182
         return round(glucose_mg_dl / 18.0182, 1)
     else:
-        # Возвращаем как есть для mg/dL
+        # Return as-is for mg/dL
         return glucose_mg_dl
 
 def get_glucose_data():
-    """Получаем данные о сахаре из Nightscout"""
+    """Fetch glucose data from Nightscout"""
     try:
         headers = {
             "api-secret": NIGHTSCOUT_TOKEN,
             "Content-Type": "application/json"
         }
 
-        # Получаем последние записи о сахаре (последние 2 записи для сравнения тренда)
+        # Fetch the latest glucose entries (last 2 entries to compare the trend)
         url = f"{NIGHTSCOUT_URL}/api/v1/entries.json?count=2"
         response = requests.get(url, headers=headers, timeout=10)
 
@@ -377,11 +377,11 @@ def get_glucose_data():
                 current_glucose_mg_dl = current.get('sgv', 0)
                 current_trend = current.get('direction', 'Unknown')
 
-                # Конвертируем в нужные единицы
+                # Convert to the desired units
                 current_glucose = convert_glucose_units(current_glucose_mg_dl, GLUCOSE_UNITS)
 
-                # Определяем тренд
-                trend_symbol = "→"  # по умолчанию
+                # Determine the trend
+                trend_symbol = "→"  # default
                 if len(entries) >= 2:
                     previous = entries[1]
                     previous_glucose_mg_dl = previous.get('sgv', 0)
@@ -392,13 +392,13 @@ def get_glucose_data():
                     elif diff < 0:
                         trend_symbol = "↘"
 
-                # Определяем цвет на основе уровня сахара (используем mg/dL для пороговых значений)
+                # Determine the color based on glucose level (use mg/dL for thresholds)
                 if current_glucose_mg_dl < 70:
-                    color = (255, 100, 100)  # Красный - низкий
+                    color = (255, 100, 100)  # Red - low
                 elif current_glucose_mg_dl > 180:
-                    color = (255, 200, 100)  # Оранжевый - высокий
+                    color = (255, 200, 100)  # Orange - high
                 else:
-                    color = (100, 255, 100)  # Зеленый - нормальный
+                    color = (100, 255, 100)  # Green - in range
 
                 return {
                     'glucose': current_glucose,
@@ -408,15 +408,15 @@ def get_glucose_data():
                     'units': GLUCOSE_UNITS
                 }
         else:
-            print(f"Ошибка Nightscout API: {response.status_code}")
+            print(f"Nightscout API error: {response.status_code}")
             return None
 
     except Exception as e:
-        print(f"Ошибка получения данных о сахаре: {e}")
+        print(f"Error fetching glucose data: {e}")
         return None
 
 def transliterate_russian(text):
-    """Переводим русские буквы в латинские"""
+    """Transliterate Russian letters into Latin"""
     cyrillic_to_latin = {
         'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
         'ж': 'zh', 'з': 'z', 'и': 'i', 'й': 'y', 'к': 'k', 'л': 'l', 'м': 'm',
@@ -436,30 +436,30 @@ def transliterate_russian(text):
     return result
 
 def shorten_text(text, max_len=25):
-    """Сокращает текст до максимальной длины с умным алгоритмом"""
-    # Убираем спецсимволы, но оставляем пробелы и русские буквы
+    """Shorten text to a maximum length using a smart algorithm"""
+    # Strip special characters but keep spaces and Russian letters
     import re
     text = re.sub(r'[^\w\s\u0400-\u04FF]', '', text)
     text = text.strip()
 
-    # Если текст короткий, возвращаем как есть
+    # If the text is short, return it as-is
     if len(text) <= max_len:
         return text
 
-    # Пытаемся сократить умно
+    # Try to shorten it intelligently
     words = text.split()
     if len(words) > 1:
-        # Стратегия 1: Берем первые слова, которые помещаются
+        # Strategy 1: Take the first words that fit
         result = ""
         for word in words:
-            if len(result + word) + 1 <= max_len:  # +1 для пробела
+            if len(result + word) + 1 <= max_len:  # +1 for the space
                 result += word + " "
             else:
                 break
         if result.strip():
             return result.strip()
 
-        # Стратегия 2: Берем первое слово + сокращения остальных
+        # Strategy 2: Take the first word + initials of the rest
         if len(words[0]) < max_len - 2:
             abbrev = words[0]
             for word in words[1:]:
@@ -470,26 +470,26 @@ def shorten_text(text, max_len=25):
             if len(abbrev) > len(words[0]):
                 return abbrev
 
-        # Стратегия 3: Только первые буквы слов
+        # Strategy 3: Only the initials of the words
         abbrev = ''.join([w[0] for w in words[:max_len]])
         if len(abbrev) <= max_len:
             return abbrev
 
-    # Одно длинное слово - обрезаем, но стараемся по слогам
+    # A single long word - truncate it, trying to break on syllables
     if len(text) > max_len:
-        # Пытаемся найти хорошее место для обрезания
+        # Try to find a good place to cut
         for i in range(max_len-1, max(1, max_len-5), -1):
-            if text[i] in 'aeiouAEIOUаеёиоуыэюяАЕЁИОУЫЭЮЯ':  # Обрезаем после гласной (латинской или русской)
+            if text[i] in 'aeiouAEIOUаеёиоуыэюяАЕЁИОУЫЭЮЯ':  # Cut after a vowel (Latin or Russian)
                 return text[:i+1]
         return text[:max_len]
 
     return text
 
 def deadline_info(due):
-    """По полю due задачи возвращает (метка, просрочено, сегодня).
+    """Given a task's due field, return (label, overdue, today).
 
-    Метка: 'СЕГ' — сегодня, 'Nд' — через N дней, '-Nд' — просрочено на N дней.
-    Возвращает (None, False, False), если срок не задан или не распознан.
+    Label: 'СЕГ' — today, 'Nд' — in N days, '-Nд' — overdue by N days.
+    Returns (None, False, False) if the due date is unset or unrecognized.
     """
     if not due or not due.get('date'):
         return None, False, False
@@ -506,120 +506,120 @@ def deadline_info(due):
     return f"{delta}д", False, False
 
 def draw_weather_icon(draw, x, y, temp_str, color):
-    """Рисует иконку погоды"""
-    # Простая иконка термометра
+    """Draw the weather icon"""
+    # Simple thermometer icon
     for i in range(5):
         draw.point((x, y+i), fill=color)
     draw.point((x-1, y+5), fill=color)
     draw.point((x+1, y+5), fill=color)
     draw.point((x, y+6), fill=color)
 
-    # Температура рядом
+    # Temperature next to it
     draw_pixel_text(draw, temp_str, x+4, y, color, scale=1)
 
 def draw_priority_icon(draw, x, y, priority, color):
-    """Рисует иконку приоритета"""
-    if priority == 4:  # Высокий приоритет - восклицательный знак
+    """Draw the priority icon"""
+    if priority == 4:  # High priority - exclamation mark
         for i in range(3):
             draw.point((x, y+i), fill=color)
         draw.point((x, y+4), fill=color)
-    elif priority == 3:  # Средний приоритет - стрелка вверх
+    elif priority == 3:  # Medium priority - up arrow
         draw.point((x, y+1), fill=color)
         draw.point((x-1, y+2), fill=color)
         draw.point((x+1, y+2), fill=color)
-    else:  # Низкий приоритет - точка
+    else:  # Low priority - dot
         draw.point((x, y+2), fill=color)
 
 def create_task_image(tasks, scroll_offset=0):
-    """Создаём изображение с задачами"""
+    """Build the image with tasks"""
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === ЗАГОЛОВОК ===
-    # Время слева
+    # === HEADER ===
+    # Time on the left
     current_time = datetime.now().strftime("%H:%M")
     draw_pixel_text(draw, current_time, 2, 2, (100, 200, 255), scale=1)
 
-    # Погода справа
+    # Weather on the right
     weather = get_weather()
     if weather:
         weather_x = 64 - get_text_width(weather) - 2
         draw_pixel_text(draw, weather, weather_x, 2, (255, 200, 100), scale=1)
 
-    # Разделительная линия
+    # Separator line
     for x in range(64):
         draw.point((x, 10), fill=(50, 50, 50))
 
     if not tasks:
-        # Если нет задач
+        # No tasks
         msg = "НЕТ ЗАДАЧ"
         draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 28, (0, 220, 120), scale=1)
 
-    # === ЗАДАЧИ ===
+    # === TASKS ===
     y_pos = 12
 
-    for i, task in enumerate(tasks[:3]):  # Максимум 3 задачи
+    for i, task in enumerate(tasks[:3]):  # At most 3 tasks
         task_name = task['content']
         priority = task.get('priority', 1)
         due_date = task.get('due')
         _, overdue, is_today = deadline_info(due_date)
 
-        # Определяем цвет
+        # Determine the color
         if overdue:
-            color = (255, 60, 60)    # Красный для просроченных
+            color = (255, 60, 60)    # Red for overdue
         elif is_today:
-            color = (255, 255, 100)  # Желтый для задач на сегодня
+            color = (255, 255, 100)  # Yellow for due today
         elif priority == 4:
-            color = (255, 100, 100)  # Красный для высокого приоритета
+            color = (255, 100, 100)  # Red for high priority
         elif priority == 3:
-            color = (255, 180, 100)  # Оранжевый для среднего
+            color = (255, 180, 100)  # Orange for medium
         else:
-            color = (150, 150, 255)  # Голубой для обычных
+            color = (150, 150, 255)  # Blue for normal
 
-        # Иконка приоритета (уменьшенная)
+        # Priority icon (small)
         draw_priority_icon(draw, 2, y_pos, priority, color)
 
-        # Номер задачи (уменьшенный)
+        # Task number (small)
         draw_pixel_text(draw, f"{i+1}", 7, y_pos, color, scale=1)
 
-        # Текст задачи (с прокруткой)
-        # Убираем спецсимволы для лучшего отображения, но оставляем русские буквы
+        # Task text (scrolling)
+        # Strip special characters for cleaner display, but keep Russian letters
         import re
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 12  # Уменьшенный отступ между задачами
+        y_pos += 12  # Smaller gap between tasks
 
-    # Бейдж скрытых задач "+N", если открытых больше трёх
+    # "+N" badge for hidden tasks when more than three are open
     hidden = len(tasks) - 3
     if hidden > 0:
         badge = f"+{hidden}"
         badge_x = 64 - get_text_width(badge) - 2
         draw_pixel_text(draw, badge, badge_x, 48, (180, 180, 180), scale=1)
 
-    # === НИЖНЯЯ ПАНЕЛЬ ===
-    # Разделительная линия
+    # === BOTTOM PANEL ===
+    # Separator line
     for x in range(64):
         draw.point((x, 54), fill=(50, 50, 50))
 
-    # Получаем данные о сахаре
+    # Fetch glucose data
     glucose_data = get_glucose_data()
 
     if glucose_data:
-        # Отображаем сахар слева
+        # Show glucose on the left
         glucose_text = f"{glucose_data['glucose']}"
         draw_pixel_text(draw, glucose_text, 2, 57, glucose_data['color'], scale=1)
 
-        # Отображаем тренд рядом с сахаром
+        # Show the trend next to the glucose value
         trend_x = 2 + get_text_width(glucose_text) + 2
         draw_pixel_text(draw, glucose_data['trend'], trend_x, 57, glucose_data['color'], scale=1)
 
-        # Дата справа
+        # Date on the right
         current_date = datetime.now().strftime("%d.%m")
         date_x = 64 - get_text_width(current_date) - 2
         draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
     else:
-        # Если нет данных о сахаре, отображаем только дату по центру
+        # If there's no glucose data, show only the date, centered
         current_date = datetime.now().strftime("%d.%m")
         date_x = (64 - get_text_width(current_date)) // 2
         draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
@@ -627,96 +627,96 @@ def create_task_image(tasks, scroll_offset=0):
     return img
 
 def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False):
-    """Создаём изображение с задачами используя кэшированные данные"""
+    """Build the image with tasks using cached data"""
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === ЗАГОЛОВОК ===
-    # Время слева
+    # === HEADER ===
+    # Time on the left
     current_time = datetime.now().strftime("%H:%M")
     draw_pixel_text(draw, current_time, 2, 2, (100, 200, 255), scale=1)
 
-    # Погода справа (из кэша)
+    # Weather on the right (from cache)
     if cached_weather:
         weather_x = 64 - get_text_width(cached_weather) - 2
         draw_pixel_text(draw, cached_weather, weather_x, 2, (255, 200, 100), scale=1)
 
-    # Индикатор устаревших данных (API недоступен)
+    # Stale-data indicator (API unavailable)
     if stale:
         draw_stale_indicator(draw)
 
-    # Разделительная линия
+    # Separator line
     for x in range(64):
         draw.point((x, 10), fill=(50, 50, 50))
 
     if not cached_tasks:
-        # Если нет задач
+        # No tasks
         msg = "НЕТ ЗАДАЧ"
         draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 28, (0, 220, 120), scale=1)
 
-    # === ЗАДАЧИ ===
+    # === TASKS ===
     y_pos = 12
 
-    for i, task in enumerate(cached_tasks[:3]):  # Максимум 3 задачи
+    for i, task in enumerate(cached_tasks[:3]):  # At most 3 tasks
         task_name = task['content']
         priority = task.get('priority', 1)
         due_date = task.get('due')
         _, overdue, is_today = deadline_info(due_date)
 
-        # Определяем цвет
+        # Determine the color
         if overdue:
-            color = (255, 60, 60)    # Красный для просроченных
+            color = (255, 60, 60)    # Red for overdue
         elif is_today:
-            color = (255, 255, 100)  # Желтый для задач на сегодня
+            color = (255, 255, 100)  # Yellow for due today
         elif priority == 4:
-            color = (255, 100, 100)  # Красный для высокого приоритета
+            color = (255, 100, 100)  # Red for high priority
         elif priority == 3:
-            color = (255, 180, 100)  # Оранжевый для среднего
+            color = (255, 180, 100)  # Orange for medium
         else:
-            color = (150, 150, 255)  # Голубой для обычных
+            color = (150, 150, 255)  # Blue for normal
 
-        # Иконка приоритета (уменьшенная)
+        # Priority icon (small)
         draw_priority_icon(draw, 2, y_pos, priority, color)
 
-        # Номер задачи (уменьшенный)
+        # Task number (small)
         draw_pixel_text(draw, f"{i+1}", 7, y_pos, color, scale=1)
 
-        # Текст задачи (с прокруткой)
-        # Убираем спецсимволы для лучшего отображения, но оставляем русские буквы
+        # Task text (scrolling)
+        # Strip special characters for cleaner display, but keep Russian letters
         import re
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 12  # Уменьшенный отступ между задачами
+        y_pos += 12  # Smaller gap between tasks
 
-    # Бейдж скрытых задач "+N", если открытых больше трёх
+    # "+N" badge for hidden tasks when more than three are open
     hidden = len(cached_tasks) - 3
     if hidden > 0:
         badge = f"+{hidden}"
         badge_x = 64 - get_text_width(badge) - 2
         draw_pixel_text(draw, badge, badge_x, 48, (180, 180, 180), scale=1)
 
-    # === НИЖНЯЯ ПАНЕЛЬ ===
-    # Разделительная линия
+    # === BOTTOM PANEL ===
+    # Separator line
     for x in range(64):
         draw.point((x, 54), fill=(50, 50, 50))
 
-    # Данные о сахаре (из кэша)
+    # Glucose data (from cache)
     if cached_glucose_data:
-        # Отображаем сахар слева
+        # Show glucose on the left
         glucose_text = f"{cached_glucose_data['glucose']}"
         draw_pixel_text(draw, glucose_text, 2, 57, cached_glucose_data['color'], scale=1)
 
-        # Отображаем тренд рядом с сахаром
+        # Show the trend next to the glucose value
         trend_x = 2 + get_text_width(glucose_text) + 2
         draw_pixel_text(draw, cached_glucose_data['trend'], trend_x, 57, cached_glucose_data['color'], scale=1)
 
-        # Дата справа
+        # Date on the right
         current_date = datetime.now().strftime("%d.%m")
         date_x = 64 - get_text_width(current_date) - 2
         draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
     else:
-        # Если нет данных о сахаре, отображаем только дату по центру
+        # If there's no glucose data, show only the date, centered
         current_date = datetime.now().strftime("%d.%m")
         date_x = (64 - get_text_width(current_date)) // 2
         draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
@@ -724,16 +724,16 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
     return img
 
 def draw_stale_indicator(draw):
-    """Красная точка в правом верхнем углу: данные устарели (API недоступен)"""
+    """Red dot in the top-right corner: data is stale (API unavailable)"""
     for dx in range(2):
         for dy in range(2):
             draw.point((62 + dx, dy), fill=(255, 40, 40))
 
 def add_animation_frame(img, frame_num):
-    """Добавляет анимацию (опционально)"""
+    """Add animation (optional)"""
     draw = ImageDraw.Draw(img)
 
-    # Мигающая точка как индикатор активности
+    # Blinking dot as an activity indicator
     if frame_num % 2 == 0:
         draw.point((62, 2), fill=(255, 255, 255))
         draw.point((61, 2), fill=(255, 255, 255))
@@ -743,163 +743,163 @@ def add_animation_frame(img, frame_num):
     return img
 
 def display_tasks(scroll_offset=0):
-    """Основная функция"""
-    print("📋 Получаем задачи из Singularity App...")
+    """Main function"""
+    print("📋 Fetching tasks from Singularity App...")
     tasks = get_singularity_tasks()
 
     if not tasks:
-        print("❌ Нет задач")
+        print("❌ No tasks")
     else:
-        print(f"✅ Найдено задач: {len(tasks)}")
+        print(f"✅ Tasks found: {len(tasks)}")
         for i, task in enumerate(tasks):
             priority_icon = "🔴" if task.get('priority', 1) == 4 else "🟡" if task.get('priority', 1) == 3 else "⚪"
             original = task['content'][:30]
             import re
             clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task['content']).strip()
             print(f"{i+1}. {priority_icon} {original}")
-            print(f"   → На экране: {clean_text[:20]}...")
+            print(f"   → On screen: {clean_text[:20]}...")
 
-    # Получаем данные о сахаре
-    print("🍯 Получаем данные о сахаре...")
+    # Fetch glucose data
+    print("🍯 Fetching glucose data...")
     glucose_data = get_glucose_data()
 
     if glucose_data:
-        # Определяем статус на основе исходных значений в mg/dL
+        # Determine status based on the raw mg/dL values
         glucose_mg_dl = glucose_data['glucose'] * 18.0182 if GLUCOSE_UNITS == "mmol/L" else glucose_data['glucose']
         glucose_status = "🟢" if glucose_mg_dl < 180 and glucose_mg_dl > 70 else "🟡" if glucose_mg_dl > 180 else "🔴"
-        print(f"{glucose_status} Сахар: {glucose_data['glucose']} {glucose_data['units']} {glucose_data['trend']} ({glucose_data['direction']})")
+        print(f"{glucose_status} Glucose: {glucose_data['glucose']} {glucose_data['units']} {glucose_data['trend']} ({glucose_data['direction']})")
     else:
-        print("❌ Не удалось получить данные о сахаре")
+        print("❌ Could not fetch glucose data")
 
-    # Создаём и отправляем изображение
-    print("🎨 Создаём изображение...")
+    # Build and send the image
+    print("🎨 Building the image...")
     img = create_task_image(tasks, scroll_offset)
 
-    print("📡 Отправляем на Pixoo64...")
+    print("📡 Sending to Pixoo64...")
     try:
         result = pixoo.send_image(img)  # type: ignore
         if isinstance(result, dict) and result.get('error_code') == 0:
-            print("✨ Задачи и сахар успешно отображены на экране!")
+            print("✨ Tasks and glucose displayed on screen!")
         else:
-            print(f"⚠️ Ошибка отправки: {result}")
+            print(f"⚠️ Send error: {result}")
     except Exception as e:
-        print(f"⚠️ Ошибка отправки: {e}")
+        print(f"⚠️ Send error: {e}")
 
 def display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False):
-    """Отображение задач с использованием кэшированных данных"""
-    # Создаём и отправляем изображение с кэшированными данными
+    """Display tasks using cached data"""
+    # Build and send the image with cached data
     img = create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale)
 
     try:
         result = pixoo.send_image(img)  # type: ignore
         if isinstance(result, dict) and result.get('error_code') == 0:
-            print("✨ Данные отображены на экране!")
+            print("✨ Data displayed on screen!")
         else:
-            print(f"⚠️ Ошибка отправки: {result}")
+            print(f"⚠️ Send error: {result}")
     except Exception as e:
-        print(f"⚠️ Ошибка отправки: {e}")
+        print(f"⚠️ Send error: {e}")
 
 def auto_update_with_scroll():
-    """Автоматическое обновление с прокруткой текста и кэшированием данных"""
+    """Auto-update with scrolling text and data caching"""
     import time
     from datetime import datetime, timedelta
 
-    print("🔄 Запуск автоматического обновления с прокруткой...")
-    print("📊 API обновляется каждые 5 минут")
-    print("📜 Текст прокручивается каждые 0.5 секунды")
-    print("⛔ Нажмите Ctrl+C для остановки\n")
+    print("🔄 Starting auto-update with scrolling...")
+    print("📊 API refreshes every 5 minutes")
+    print("📜 Text scrolls every 0.5 seconds")
+    print("⛔ Press Ctrl+C to stop\n")
 
-    # Кэшированные данные
+    # Cached data
     cached_tasks = []
     cached_glucose_data = None
     cached_weather = None
-    last_api_update = datetime.now() - timedelta(minutes=10)  # Принудительное обновление при старте
-    last_success = None  # Время последнего успешного получения задач
+    last_api_update = datetime.now() - timedelta(minutes=10)  # Force a refresh on startup
+    last_success = None  # Time of the last successful task fetch
 
     scroll_offset = 0
-    api_update_interval = 5 * 60  # 5 минут в секундах
-    scroll_interval = 0.5  # 0.5 секунды для прокрутки
-    stale_threshold = 15 * 60  # Данные считаются устаревшими после 15 минут без успеха
+    api_update_interval = 5 * 60  # 5 minutes in seconds
+    scroll_interval = 0.5  # 0.5 seconds per scroll step
+    stale_threshold = 15 * 60  # Data is considered stale after 15 minutes without success
 
     try:
         while True:
             current_time = datetime.now()
 
-            # Проверяем, нужно ли обновить API данные
+            # Check whether the API data needs refreshing
             if (current_time - last_api_update).total_seconds() >= api_update_interval:
-                print("🔄 Обновляем данные из API...")
+                print("🔄 Refreshing data from the API...")
 
-                # Обновляем задачи (None = сбой связи, кэш сохраняем)
-                print("📋 Получаем задачи из Singularity App...")
+                # Refresh tasks (None = connection failure, keep the cache)
+                print("📋 Fetching tasks from Singularity App...")
                 fresh_tasks = get_singularity_tasks()
                 if fresh_tasks is not None:
                     cached_tasks = fresh_tasks
                     last_success = current_time
-                    print(f"✅ Найдено задач: {len(cached_tasks)}")
+                    print(f"✅ Tasks found: {len(cached_tasks)}")
                 else:
-                    print("⚠️ Сбой API — показываем кэш")
+                    print("⚠️ API failure — showing cache")
 
-                # Обновляем данные о сахаре
-                print("🍯 Получаем данные о сахаре...")
+                # Refresh glucose data
+                print("🍯 Fetching glucose data...")
                 fresh_glucose = get_glucose_data()
                 if fresh_glucose is not None:
                     cached_glucose_data = fresh_glucose
                     glucose_mg_dl = cached_glucose_data['glucose'] * 18.0182 if GLUCOSE_UNITS == "mmol/L" else cached_glucose_data['glucose']
                     glucose_status = "🟢" if glucose_mg_dl < 180 and glucose_mg_dl > 70 else "🟡" if glucose_mg_dl > 180 else "🔴"
-                    print(f"{glucose_status} Сахар: {cached_glucose_data['glucose']} {cached_glucose_data['units']} {cached_glucose_data['trend']}")
+                    print(f"{glucose_status} Glucose: {cached_glucose_data['glucose']} {cached_glucose_data['units']} {cached_glucose_data['trend']}")
                 else:
-                    print("❌ Не удалось получить данные о сахаре")
+                    print("❌ Could not fetch glucose data")
 
-                # Обновляем погоду
-                print("🌤️ Получаем погоду...")
+                # Refresh weather
+                print("🌤️ Fetching weather...")
                 fresh_weather = get_weather()
                 if fresh_weather is not None:
                     cached_weather = fresh_weather
-                    print(f"🌡️ Температура: {cached_weather}")
+                    print(f"🌡️ Temperature: {cached_weather}")
                 else:
-                    print("❌ Не удалось получить погоду")
+                    print("❌ Could not fetch weather")
 
                 last_api_update = current_time
-                print("✅ Цикл обновления завершён!")
+                print("✅ Refresh cycle complete!")
 
-            # Данные устарели, если задачи не обновлялись дольше порога
+            # Data is stale if tasks haven't updated longer than the threshold
             stale = last_success is None or (current_time - last_success).total_seconds() >= stale_threshold
 
-            # Отображаем с текущим offset прокрутки
+            # Render with the current scroll offset
             display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale)
 
-            scroll_offset += 1  # Прокручиваем текст
+            scroll_offset += 1  # Scroll the text
             next_api_update = api_update_interval - (current_time - last_api_update).total_seconds()
 
-            print(f"\n⏰ Следующая прокрутка через {scroll_interval}с, обновление API через {int(next_api_update/60)}м {int(next_api_update%60)}с")
+            print(f"\n⏰ Next scroll in {scroll_interval}s, API refresh in {int(next_api_update/60)}m {int(next_api_update%60)}s")
             print("-" * 40)
             time.sleep(scroll_interval)
 
     except KeyboardInterrupt:
-        print("\n\n🛑 Автоматическое обновление остановлено")
+        print("\n\n🛑 Auto-update stopped")
 
 def auto_update():
-    """Автоматическое обновление каждые 5 минут"""
+    """Auto-update every 5 minutes"""
     import time
 
-    print("🔄 Запуск автоматического обновления каждые 5 минут...")
-    print("⛔ Нажмите Ctrl+C для остановки\n")
+    print("🔄 Starting auto-update every 5 minutes...")
+    print("⛔ Press Ctrl+C to stop\n")
 
     try:
         while True:
             display_tasks()
-            print("\n⏰ Следующее обновление через 5 минут...")
+            print("\n⏰ Next update in 5 minutes...")
             print("-" * 40)
             time.sleep(300)
     except KeyboardInterrupt:
-        print("\n\n🛑 Автоматическое обновление остановлено")
+        print("\n\n🛑 Auto-update stopped")
 
 if __name__ == "__main__":
-    # Разовое обновление
+    # One-off update
     display_tasks()
 
-    # Раскомментируйте для автообновления каждые 5 минут (без прокрутки)
+    # Uncomment for auto-update every 5 minutes (no scrolling)
     # auto_update()
 
-    # Автообновление с прокруткой текста и кэшированием API (рекомендуется)
+    # Auto-update with scrolling text and API caching (recommended)
     auto_update_with_scroll()
