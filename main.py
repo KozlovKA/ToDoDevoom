@@ -33,7 +33,32 @@ NIGHTSCOUT_TOKEN = os.environ.get("NIGHTSCOUT_TOKEN", "")
 # Glucose units: "mg/dL" or "mmol/L"
 GLUCOSE_UNITS = os.environ.get("GLUCOSE_UNITS", "mmol/L")
 
+# Screen active window (HH:MM). Outside this range the display is turned off.
+SCREEN_ON_TIME = os.environ.get("SCREEN_ON_TIME", "08:30")
+SCREEN_OFF_TIME = os.environ.get("SCREEN_OFF_TIME", "20:00")
+
 pixoo = Pixoo(PIXOO_IP)
+
+
+def _parse_hhmm(value, default_h, default_m):
+    try:
+        h, m = value.split(":")
+        return int(h), int(m)
+    except (ValueError, AttributeError):
+        return default_h, default_m
+
+
+def is_screen_active(now):
+    """True if the current time is within the active display window."""
+    on_h, on_m = _parse_hhmm(SCREEN_ON_TIME, 8, 30)
+    off_h, off_m = _parse_hhmm(SCREEN_OFF_TIME, 20, 0)
+    minutes = now.hour * 60 + now.minute
+    start = on_h * 60 + on_m
+    end = off_h * 60 + off_m
+    if start <= end:
+        return start <= minutes < end
+    # Overnight window (e.g. 20:00 -> 08:30)
+    return minutes >= start or minutes < end
 
 # 5x7 pixel font (hand-drawn)
 PIXEL_FONT_5x7 = {
@@ -387,6 +412,34 @@ def get_weather():
         print(f"Error fetching weather: {e}")
         return None
 
+
+def get_forecast():
+    """Check the next ~5 hours for rain/snow.
+
+    OpenWeather forecasts in 3-hour steps, so the next ~5 hours are covered by
+    the first two slots (+3h and +6h). Returns a dict with a 'precip' flag
+    (rain/snow expected soon) and the precip type, or None on failure.
+    """
+    try:
+        url = f"http://api.openweathermap.org/data/2.5/forecast?q={CITY}&appid={WEATHER_API_KEY}&units=metric&cnt=2"
+        response = requests.get(url, timeout=5)
+        data = response.json()
+
+        if response.status_code == 200 and data.get('list'):
+            precip_conditions = ("rain", "drizzle", "thunderstorm", "snow")
+            precip_slot = next(
+                (s for s in data['list'] if s['weather'][0]['main'].lower() in precip_conditions),
+                None,
+            )
+            return {
+                'precip': precip_slot is not None,
+                'condition': precip_slot['weather'][0]['main'] if precip_slot else data['list'][0]['weather'][0]['main'],
+            }
+        return None
+    except Exception as e:
+        print(f"Error fetching forecast: {e}")
+        return None
+
 def convert_glucose_units(glucose_mg_dl, target_units):
     """Convert a glucose level between units"""
     if target_units == "mmol/L":
@@ -543,6 +596,64 @@ def deadline_info(due):
         return "СЕГ", False, True
     return f"{delta}д", False, False
 
+# Pixel-art rain icon: a rounded cloud (light grey) with three blue streaks.
+# 11 px wide, 9 px tall. 'C' = cloud, 'r' = rain.
+_RAIN_ICON = [
+    "...CCCCC...",
+    "..CCCCCCC..",
+    ".CCCCCCCCC.",
+    "CCCCCCCCCCC",
+    "CCCCCCCCCCC",
+    ".CCCCCCCCC.",
+    "...........",
+    "..r..r..r..",
+    ".r..r..r...",
+]
+
+# Snow variant: same cloud, white flakes instead of streaks.
+_SNOW_ICON = [
+    "...CCCCC...",
+    "..CCCCCCC..",
+    ".CCCCCCCCC.",
+    "CCCCCCCCCCC",
+    "CCCCCCCCCCC",
+    ".CCCCCCCCC.",
+    "...........",
+    "..*..*..*..",
+    "...*..*....",
+]
+
+
+def _draw_icon_grid(draw, x, y, grid, cloud, accent):
+    for row_idx, row in enumerate(grid):
+        for col_idx, ch in enumerate(row):
+            if ch == 'C':
+                draw.point((x + col_idx, y + row_idx), fill=cloud)
+            elif ch in ('r', '*'):
+                draw.point((x + col_idx, y + row_idx), fill=accent)
+
+
+def draw_condition_icon(draw, x, y, condition, color):
+    """Draw a pixel-art weather icon (11x9). Returns its width in px."""
+    c = (condition or "").lower()
+    if c == "snow":
+        _draw_icon_grid(draw, x, y, _SNOW_ICON, (200, 200, 210), (230, 230, 255))
+    else:  # rain / drizzle / thunderstorm
+        _draw_icon_grid(draw, x, y, _RAIN_ICON, (170, 170, 180), (90, 160, 255))
+    return 11
+
+
+def draw_forecast_header(draw, weather, forecast):
+    """Top strip: current temperature + a rain indicator for the next 5 hours."""
+    color = (255, 200, 100)
+    if weather:
+        draw_pixel_text(draw, weather, 2, 2, color, scale=1)
+
+    # Rain/snow expected within the next 5 hours: pixel-art icon on the right.
+    if forecast and forecast.get('precip'):
+        draw_condition_icon(draw, 64 - 11 - 1, 0, forecast['condition'], None)
+
+
 def draw_weather_icon(draw, x, y, temp_str, color):
     """Draw the weather icon"""
     # Simple thermometer icon
@@ -573,16 +684,10 @@ def create_task_image(tasks, scroll_offset=0):
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === HEADER ===
-    # Time on the left
-    current_time = datetime.now().strftime("%H:%M")
-    draw_pixel_text(draw, current_time, 2, 2, (100, 200, 255), scale=1)
-
-    # Weather on the right
+    # === HEADER: forecast strip (now -> +3h, condition, wind) ===
     weather = get_weather()
-    if weather:
-        weather_x = 64 - get_text_width(weather) - 2
-        draw_pixel_text(draw, weather, weather_x, 2, (255, 200, 100), scale=1)
+    forecast = get_forecast()
+    draw_forecast_header(draw, weather, forecast)
 
     # Separator line
     for x in range(64):
@@ -638,6 +743,11 @@ def create_task_image(tasks, scroll_offset=0):
     for x in range(64):
         draw.point((x, 54), fill=(50, 50, 50))
 
+    # Clock on the right (moved down from the header)
+    current_time = datetime.now().strftime("%H:%M")
+    time_x = 64 - get_text_width(current_time) - 2
+    draw_pixel_text(draw, current_time, time_x, 57, (100, 200, 255), scale=1)
+
     # Fetch glucose data
     glucose_data = get_glucose_data()
 
@@ -650,32 +760,15 @@ def create_task_image(tasks, scroll_offset=0):
         trend_x = 2 + get_text_width(glucose_text) + 2
         draw_pixel_text(draw, glucose_data['trend'], trend_x, 57, glucose_data['color'], scale=1)
 
-        # Date on the right
-        current_date = datetime.now().strftime("%d.%m")
-        date_x = 64 - get_text_width(current_date) - 2
-        draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
-    else:
-        # If there's no glucose data, show only the date, centered
-        current_date = datetime.now().strftime("%d.%m")
-        date_x = (64 - get_text_width(current_date)) // 2
-        draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
-
     return img
 
-def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False):
+def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False, cached_forecast=None):
     """Build the image with tasks using cached data"""
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === HEADER ===
-    # Time on the left
-    current_time = datetime.now().strftime("%H:%M")
-    draw_pixel_text(draw, current_time, 2, 2, (100, 200, 255), scale=1)
-
-    # Weather on the right (from cache)
-    if cached_weather:
-        weather_x = 64 - get_text_width(cached_weather) - 2
-        draw_pixel_text(draw, cached_weather, weather_x, 2, (255, 200, 100), scale=1)
+    # === HEADER: forecast strip (now -> +3h, condition, wind) ===
+    draw_forecast_header(draw, cached_weather, cached_forecast)
 
     # Stale-data indicator (API unavailable)
     if stale:
@@ -735,25 +828,19 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
     for x in range(64):
         draw.point((x, 54), fill=(50, 50, 50))
 
-    # Glucose data (from cache)
+    # Clock on the right (moved down from the header)
+    current_time = datetime.now().strftime("%H:%M")
+    time_x = 64 - get_text_width(current_time) - 2
+    draw_pixel_text(draw, current_time, time_x, 57, (100, 200, 255), scale=1)
+
+    # Glucose data (from cache) on the left
     if cached_glucose_data:
-        # Show glucose on the left
         glucose_text = f"{cached_glucose_data['glucose']}"
         draw_pixel_text(draw, glucose_text, 2, 57, cached_glucose_data['color'], scale=1)
 
         # Show the trend next to the glucose value
         trend_x = 2 + get_text_width(glucose_text) + 2
         draw_pixel_text(draw, cached_glucose_data['trend'], trend_x, 57, cached_glucose_data['color'], scale=1)
-
-        # Date on the right
-        current_date = datetime.now().strftime("%d.%m")
-        date_x = 64 - get_text_width(current_date) - 2
-        draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
-    else:
-        # If there's no glucose data, show only the date, centered
-        current_date = datetime.now().strftime("%d.%m")
-        date_x = (64 - get_text_width(current_date)) // 2
-        draw_pixel_text(draw, current_date, date_x, 57, (120, 120, 120), scale=1)
 
     return img
 
@@ -819,10 +906,10 @@ def display_tasks(scroll_offset=0):
     except Exception as e:
         print(f"⚠️ Send error: {e}")
 
-def display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False):
+def display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset=0, stale=False, cached_forecast=None):
     """Display tasks using cached data"""
     # Build and send the image with cached data
-    img = create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale)
+    img = create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale, cached_forecast)
 
     try:
         result = pixoo.send_image(img)  # type: ignore
@@ -847,6 +934,7 @@ def auto_update_with_scroll():
     cached_tasks = []
     cached_glucose_data = None
     cached_weather = None
+    cached_forecast = None
     last_api_update = datetime.now() - timedelta(minutes=10)  # Force a refresh on startup
     last_success = None  # Time of the last successful task fetch
 
@@ -855,9 +943,24 @@ def auto_update_with_scroll():
     scroll_interval = 0.5  # 0.5 seconds per scroll step
     stale_threshold = 15 * 60  # Data is considered stale after 15 minutes without success
 
+    screen_on = None  # Unknown state; force a set_screen call on the first pass
+
     try:
         while True:
             current_time = datetime.now()
+
+            # Turn the panel on/off according to the active window.
+            # Only send a command when the state actually changes.
+            active = is_screen_active(current_time)
+            if active != screen_on:
+                pixoo.set_screen(active)
+                screen_on = active
+                print(f"🖥️ Screen {'ON' if active else 'OFF'} at {current_time.strftime('%H:%M')}")
+
+            if not screen_on:
+                # Display is off: skip rendering and idle until the next check.
+                time.sleep(30)
+                continue
 
             # Check whether the API data needs refreshing
             if (current_time - last_api_update).total_seconds() >= api_update_interval:
@@ -893,6 +996,16 @@ def auto_update_with_scroll():
                 else:
                     print("❌ Could not fetch weather")
 
+                # Refresh 3-hour forecast
+                print("🔮 Fetching forecast...")
+                fresh_forecast = get_forecast()
+                if fresh_forecast is not None:
+                    cached_forecast = fresh_forecast
+                    rain = "yes" if cached_forecast['precip'] else "no"
+                    print(f"📅 Next 5h precip: {rain} ({cached_forecast['condition']})")
+                else:
+                    print("❌ Could not fetch forecast")
+
                 last_api_update = current_time
                 print("✅ Refresh cycle complete!")
 
@@ -900,7 +1013,7 @@ def auto_update_with_scroll():
             stale = last_success is None or (current_time - last_success).total_seconds() >= stale_threshold
 
             # Render with the current scroll offset
-            display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale)
+            display_tasks_with_cache(cached_tasks, cached_glucose_data, cached_weather, scroll_offset, stale, cached_forecast)
 
             scroll_offset += 1  # Scroll the text
             next_api_update = api_update_interval - (current_time - last_api_update).total_seconds()
