@@ -129,6 +129,7 @@ PIXEL_FONT_5x7 = {
     ':': [[0],[1],[0],[1],[0]],
     '-': [[0,0,0],[0,0,0],[1,1,1],[0,0,0],[0,0,0]],
     '+': [[0,0,0],[0,1,0],[1,1,1],[0,1,0],[0,0,0]],
+    '°': [[1,1,0],[1,1,0],[0,0,0],[0,0,0],[0,0,0]],
     ' ': [[0],[0],[0],[0],[0]],
     '!': [[1],[1],[1],[0],[1]],
     '(': [[0,1],[1,0],[1,0],[1,0],[0,1]],
@@ -640,11 +641,18 @@ def draw_condition_icon(draw, x, y, precip, color):
     return ICON_WIDTH
 
 
-def _draw_forecast_row(draw, y, from_temp, to_temp, precip):
-    """One forecast row: 'from→to' temperatures + an umbrella icon on the right."""
+def _draw_forecast_row(draw, y, from_temp, to_temp, precip, hour):
+    """One forecast row: 'from→to' temps, target hour, umbrella on the right."""
     color = (255, 200, 100)
-    text = f"{from_temp}→{to_temp}"
+    text = f"{from_temp}→{to_temp}°"
     draw_pixel_text(draw, text, 2, y, color, scale=1)
+
+    # Target hour of the right-hand temperature (dim), left of the umbrella.
+    hour_str = f"{hour:02d}h"
+    hour_w = get_text_width(hour_str, scale=1)
+    hour_x = 64 - ICON_WIDTH - 2 - hour_w - 1
+    draw_pixel_text(draw, hour_str, hour_x, y, (120, 130, 150), scale=1)
+
     draw_condition_icon(draw, 64 - ICON_WIDTH - 1, y - 1, precip, None)
 
 
@@ -657,10 +665,14 @@ def draw_forecast_header(draw, weather, forecast):
         return
 
     now_temp = weather.rstrip("C")  # get_weather returns e.g. "18C"
+    now_hour = datetime.now().hour
+    # Umbrellas are cumulative: row 1 = rain within the next 3h, row 2 = within 6h.
+    rain_3h = forecast['precip_3h']
+    rain_6h = forecast['precip_3h'] or forecast['precip_6h']
     # Row 1: now -> +3h
-    _draw_forecast_row(draw, 1, now_temp, forecast['temp_3h'], forecast['precip_3h'])
+    _draw_forecast_row(draw, 1, now_temp, forecast['temp_3h'], rain_3h, (now_hour + 3) % 24)
     # Row 2: +3h -> +6h
-    _draw_forecast_row(draw, 10, forecast['temp_3h'], forecast['temp_6h'], forecast['precip_6h'])
+    _draw_forecast_row(draw, 10, forecast['temp_3h'], forecast['temp_6h'], rain_6h, (now_hour + 6) % 24)
 
 
 def draw_weather_icon(draw, x, y, temp_str, color):
