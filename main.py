@@ -596,51 +596,45 @@ def deadline_info(due):
         return "СЕГ", False, True
     return f"{delta}д", False, False
 
-# Pixel-art rain icon: a rounded cloud (light grey) with three blue streaks.
-# 11 px wide, 9 px tall. 'C' = cloud, 'r' = rain.
-_RAIN_ICON = [
-    "...CCCCC...",
-    "..CCCCCCC..",
-    ".CCCCCCCCC.",
-    "CCCCCCCCCCC",
-    "CCCCCCCCCCC",
-    ".CCCCCCCCC.",
-    "...........",
-    "..r..r..r..",
-    ".r..r..r...",
+# Pixel-art umbrella: canopy ('U') on top, handle ('H') with a hook below.
+# 11 px wide, 9 px tall.
+_UMBRELLA_ICON = [
+    ".....U.....",
+    "...UUUUU...",
+    ".UUUUUUUUU.",
+    "UUUUUUUUUUU",
+    ".....H.....",
+    ".....H.....",
+    ".....H.....",
+    "....HH.....",
+    "...HH......",
 ]
 
-# Snow variant: same cloud, white flakes instead of streaks.
-_SNOW_ICON = [
-    "...CCCCC...",
-    "..CCCCCCC..",
-    ".CCCCCCCCC.",
-    "CCCCCCCCCCC",
-    "CCCCCCCCCCC",
-    ".CCCCCCCCC.",
-    "...........",
-    "..*..*..*..",
-    "...*..*....",
-]
+ICON_WIDTH = 11
 
 
-def _draw_icon_grid(draw, x, y, grid, cloud, accent):
+def _draw_icon_grid(draw, x, y, grid, canopy, handle):
     for row_idx, row in enumerate(grid):
         for col_idx, ch in enumerate(row):
-            if ch == 'C':
-                draw.point((x + col_idx, y + row_idx), fill=cloud)
-            elif ch in ('r', '*'):
-                draw.point((x + col_idx, y + row_idx), fill=accent)
+            if ch == 'U':
+                draw.point((x + col_idx, y + row_idx), fill=canopy)
+            elif ch == 'H':
+                draw.point((x + col_idx, y + row_idx), fill=handle)
 
 
-def draw_condition_icon(draw, x, y, condition, color):
-    """Draw a pixel-art weather icon (11x9). Returns its width in px."""
-    c = (condition or "").lower()
-    if c == "snow":
-        _draw_icon_grid(draw, x, y, _SNOW_ICON, (200, 200, 210), (230, 230, 255))
-    else:  # rain / drizzle / thunderstorm
-        _draw_icon_grid(draw, x, y, _RAIN_ICON, (170, 170, 180), (90, 160, 255))
-    return 11
+def draw_condition_icon(draw, x, y, precip, color):
+    """Draw an umbrella icon (11x9). Struck through when no precip is expected.
+
+    `precip` True → bright umbrella (rain coming); False → dim umbrella with a
+    red diagonal slash (no rain, panel is alive). Returns its width in px.
+    """
+    if precip:
+        _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (90, 160, 255), (200, 200, 210))
+    else:
+        _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (110, 110, 120), (110, 110, 120))
+        # Diagonal strike-through: bottom-left -> top-right
+        draw.line((x, y + 8, x + 10, y), fill=(230, 60, 60))
+    return ICON_WIDTH
 
 
 def draw_forecast_header(draw, weather, forecast):
@@ -649,9 +643,10 @@ def draw_forecast_header(draw, weather, forecast):
     if weather:
         draw_pixel_text(draw, weather, 2, 2, color, scale=1)
 
-    # Rain/snow expected within the next 5 hours: pixel-art icon on the right.
-    if forecast and forecast.get('precip'):
-        draw_condition_icon(draw, 64 - 11 - 1, 0, forecast['condition'], None)
+    # Umbrella icon (right): bright if rain is expected within the next 5 hours,
+    # struck through otherwise — so it's always visible that the panel is live.
+    if forecast is not None:
+        draw_condition_icon(draw, 64 - ICON_WIDTH - 1, 0, forecast.get('precip', False), None)
 
 
 def draw_weather_icon(draw, x, y, temp_str, color):
