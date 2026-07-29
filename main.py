@@ -128,14 +128,15 @@ PIXEL_FONT_5x7 = {
     '.': [[0],[0],[0],[0],[1]],
     ':': [[0],[1],[0],[1],[0]],
     '-': [[0,0,0],[0,0,0],[1,1,1],[0,0,0],[0,0,0]],
+    '+': [[0,0,0],[0,1,0],[1,1,1],[0,1,0],[0,0,0]],
     ' ': [[0],[0],[0],[0],[0]],
     '!': [[1],[1],[1],[0],[1]],
     '(': [[0,1],[1,0],[1,0],[1,0],[0,1]],
     ')': [[1,0],[0,1],[0,1],[0,1],[1,0]],
-    # Trend symbols (actual arrows)
-    '↗': [[0,0,0,0,1],[0,0,0,1,1],[0,0,1,0,1],[0,1,0,0,0],[1,0,0,0,0]],
-    '↘': [[1,0,0,0,0],[0,1,0,0,0],[0,0,1,0,1],[0,0,0,1,1],[0,0,0,0,1]],
-    '→': [[0,0,0,0,0],[0,0,0,1,1],[1,1,1,1,1],[0,0,0,1,1],[0,0,0,0,0]],
+    # Trend symbols (actual arrows) — symmetric heads
+    '↗': [[0,0,1,1,1],[0,0,0,1,1],[0,0,1,0,1],[0,1,0,0,0],[1,0,0,0,0]],
+    '↘': [[1,0,0,0,0],[0,1,0,0,0],[0,0,1,0,1],[0,0,0,1,1],[0,0,1,1,1]],
+    '→': [[0,0,1,0,0],[0,0,0,1,0],[1,1,1,1,1],[0,0,0,1,0],[0,0,1,0,0]],
 
     # Cyrillic characters (uppercase Russian letters)
     'А': [[0,1,1,1,0],[1,0,0,0,1],[1,1,1,1,1],[1,0,0,0,1],[1,0,0,0,1]],
@@ -414,26 +415,29 @@ def get_weather():
 
 
 def get_forecast():
-    """Check the next ~5 hours for rain/snow.
+    """Fetch the +3h and +6h forecast slots.
 
-    OpenWeather forecasts in 3-hour steps, so the next ~5 hours are covered by
-    the first two slots (+3h and +6h). Returns a dict with a 'precip' flag
-    (rain/snow expected soon) and the precip type, or None on failure.
+    OpenWeather forecasts in 3-hour steps, so slot 0 is ~+3h and slot 1 is ~+6h.
+    Returns temperatures plus a per-slot precip flag (rain/snow), or None on
+    failure.
     """
     try:
         url = f"http://api.openweathermap.org/data/2.5/forecast?q={CITY}&appid={WEATHER_API_KEY}&units=metric&cnt=2"
         response = requests.get(url, timeout=5)
         data = response.json()
 
-        if response.status_code == 200 and data.get('list'):
+        if response.status_code == 200 and len(data.get('list', [])) >= 2:
             precip_conditions = ("rain", "drizzle", "thunderstorm", "snow")
-            precip_slot = next(
-                (s for s in data['list'] if s['weather'][0]['main'].lower() in precip_conditions),
-                None,
-            )
+
+            def is_precip(slot):
+                return slot['weather'][0]['main'].lower() in precip_conditions
+
+            s3, s6 = data['list'][0], data['list'][1]
             return {
-                'precip': precip_slot is not None,
-                'condition': precip_slot['weather'][0]['main'] if precip_slot else data['list'][0]['weather'][0]['main'],
+                'temp_3h': round(s3['main']['temp']),
+                'temp_6h': round(s6['main']['temp']),
+                'precip_3h': is_precip(s3),
+                'precip_6h': is_precip(s6),
             }
         return None
     except Exception as e:
@@ -597,20 +601,19 @@ def deadline_info(due):
     return f"{delta}д", False, False
 
 # Pixel-art umbrella: canopy ('U') on top, handle ('H') with a hook below.
-# 11 px wide, 9 px tall.
+# 9 px wide, 7 px tall — compact enough for two stacked forecast rows.
 _UMBRELLA_ICON = [
-    ".....U.....",
-    "...UUUUU...",
-    ".UUUUUUUUU.",
-    "UUUUUUUUUUU",
-    ".....H.....",
-    ".....H.....",
-    ".....H.....",
-    "....HH.....",
-    "...HH......",
+    "....U....",
+    "..UUUUU..",
+    ".UUUUUUU.",
+    "UUUUUUUUU",
+    "....H....",
+    "....H....",
+    "...HH....",
 ]
 
-ICON_WIDTH = 11
+ICON_WIDTH = 9
+ICON_HEIGHT = 7
 
 
 def _draw_icon_grid(draw, x, y, grid, canopy, handle):
@@ -623,7 +626,7 @@ def _draw_icon_grid(draw, x, y, grid, canopy, handle):
 
 
 def draw_condition_icon(draw, x, y, precip, color):
-    """Draw an umbrella icon (11x9). Struck through when no precip is expected.
+    """Draw an umbrella icon (9x7). Struck through when no precip is expected.
 
     `precip` True → bright umbrella (rain coming); False → dim umbrella with a
     red diagonal slash (no rain, panel is alive). Returns its width in px.
@@ -633,20 +636,31 @@ def draw_condition_icon(draw, x, y, precip, color):
     else:
         _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (70, 110, 150), (120, 130, 140))
         # Diagonal strike-through: top-left -> bottom-right
-        draw.line((x + 1, y, x + 9, y + 8), fill=(230, 60, 60))
+        draw.line((x + 1, y, x + ICON_WIDTH - 2, y + ICON_HEIGHT - 1), fill=(230, 60, 60))
     return ICON_WIDTH
 
 
-def draw_forecast_header(draw, weather, forecast):
-    """Top strip: current temperature + a rain indicator for the next 5 hours."""
+def _draw_forecast_row(draw, y, from_temp, to_temp, precip):
+    """One forecast row: 'from→to' temperatures + an umbrella icon on the right."""
     color = (255, 200, 100)
-    if weather:
-        draw_pixel_text(draw, weather, 2, 2, color, scale=1)
+    text = f"{from_temp}→{to_temp}"
+    draw_pixel_text(draw, text, 2, y, color, scale=1)
+    draw_condition_icon(draw, 64 - ICON_WIDTH - 1, y - 1, precip, None)
 
-    # Umbrella icon (right): bright if rain is expected within the next 5 hours,
-    # struck through otherwise — so it's always visible that the panel is live.
-    if forecast is not None:
-        draw_condition_icon(draw, 64 - ICON_WIDTH - 1, 0, forecast.get('precip', False), None)
+
+def draw_forecast_header(draw, weather, forecast):
+    """Two forecast rows: now→+3h and +3h→+6h, each with a rain umbrella."""
+    if weather is None or forecast is None:
+        # Fall back to whatever current temp we have on a single row.
+        if weather:
+            draw_pixel_text(draw, weather, 2, 1, (255, 200, 100), scale=1)
+        return
+
+    now_temp = weather.rstrip("C")  # get_weather returns e.g. "18C"
+    # Row 1: now -> +3h
+    _draw_forecast_row(draw, 1, now_temp, forecast['temp_3h'], forecast['precip_3h'])
+    # Row 2: +3h -> +6h
+    _draw_forecast_row(draw, 10, forecast['temp_3h'], forecast['temp_6h'], forecast['precip_6h'])
 
 
 def draw_weather_icon(draw, x, y, temp_str, color):
@@ -679,22 +693,22 @@ def create_task_image(tasks, scroll_offset=0):
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === HEADER: forecast strip (now -> +3h, condition, wind) ===
+    # === HEADER: two forecast rows (now->+3h, +3h->+6h) ===
     weather = get_weather()
     forecast = get_forecast()
     draw_forecast_header(draw, weather, forecast)
 
     # Separator line
     for x in range(64):
-        draw.point((x, 10), fill=(50, 50, 50))
+        draw.point((x, 17), fill=(50, 50, 50))
 
     if not tasks:
         # No tasks
         msg = "НЕТ ЗАДАЧ"
-        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 28, (0, 220, 120), scale=1)
+        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 32, (0, 220, 120), scale=1)
 
     # === TASKS ===
-    y_pos = 12
+    y_pos = 19
 
     for i, task in enumerate(tasks[:3]):  # At most 3 tasks
         task_name = task['content']
@@ -724,7 +738,7 @@ def create_task_image(tasks, scroll_offset=0):
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 12  # Smaller gap between tasks
+        y_pos += 11  # Smaller gap between tasks
 
     # "+N" badge for hidden tasks when more than three are open
     hidden = len(tasks) - 3
@@ -762,7 +776,7 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
     img = Image.new("RGB", size=(64, 64), color=(0, 0, 0))
     draw = ImageDraw.Draw(img)
 
-    # === HEADER: forecast strip (now -> +3h, condition, wind) ===
+    # === HEADER: two forecast rows (now->+3h, +3h->+6h) ===
     draw_forecast_header(draw, cached_weather, cached_forecast)
 
     # Stale-data indicator (API unavailable)
@@ -771,15 +785,15 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
 
     # Separator line
     for x in range(64):
-        draw.point((x, 10), fill=(50, 50, 50))
+        draw.point((x, 17), fill=(50, 50, 50))
 
     if not cached_tasks:
         # No tasks
         msg = "НЕТ ЗАДАЧ"
-        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 28, (0, 220, 120), scale=1)
+        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 32, (0, 220, 120), scale=1)
 
     # === TASKS ===
-    y_pos = 12
+    y_pos = 19
 
     for i, task in enumerate(cached_tasks[:3]):  # At most 3 tasks
         task_name = task['content']
@@ -809,7 +823,7 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 12  # Smaller gap between tasks
+        y_pos += 11  # Smaller gap between tasks
 
     # "+N" badge for hidden tasks when more than three are open
     hidden = len(cached_tasks) - 3
@@ -996,8 +1010,7 @@ def auto_update_with_scroll():
                 fresh_forecast = get_forecast()
                 if fresh_forecast is not None:
                     cached_forecast = fresh_forecast
-                    rain = "yes" if cached_forecast['precip'] else "no"
-                    print(f"📅 Next 5h precip: {rain} ({cached_forecast['condition']})")
+                    print(f"📅 +3h: {cached_forecast['temp_3h']}C (rain={cached_forecast['precip_3h']}), +6h: {cached_forecast['temp_6h']}C (rain={cached_forecast['precip_6h']})")
                 else:
                     print("❌ Could not fetch forecast")
 
