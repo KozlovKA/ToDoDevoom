@@ -631,9 +631,9 @@ def draw_condition_icon(draw, x, y, precip, color):
     if precip:
         _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (90, 160, 255), (200, 200, 210))
     else:
-        _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (110, 110, 120), (110, 110, 120))
-        # Diagonal strike-through: bottom-left -> top-right
-        draw.line((x, y + 8, x + 10, y), fill=(230, 60, 60))
+        _draw_icon_grid(draw, x, y, _UMBRELLA_ICON, (70, 110, 150), (120, 130, 140))
+        # Diagonal strike-through: top-left -> bottom-right
+        draw.line((x + 1, y, x + 9, y + 8), fill=(230, 60, 60))
     return ICON_WIDTH
 
 
