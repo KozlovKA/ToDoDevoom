@@ -439,6 +439,8 @@ def get_forecast():
                 'temp_6h': round(s6['main']['temp']),
                 'precip_3h': is_precip(s3),
                 'precip_6h': is_precip(s6),
+                'pop_3h': round(s3.get('pop', 0) * 100),
+                'pop_6h': round(s6.get('pop', 0) * 100),
             }
         return None
     except Exception as e:
@@ -616,6 +618,36 @@ _UMBRELLA_ICON = [
 ICON_WIDTH = 9
 ICON_HEIGHT = 7
 
+# Compact 3x4 digit font, used only for the rain-probability readout under
+# the umbrella — too small a space there for the full 5-row PIXEL_FONT_5x7.
+MINI_DIGIT_FONT = {
+    '0': ["111", "101", "101", "111"],
+    '1': ["001", "011", "001", "001"],
+    '2': ["111", "001", "110", "111"],
+    '3': ["111", "011", "001", "111"],
+    '4': ["101", "101", "111", "001"],
+    '5': ["111", "110", "001", "111"],
+    '6': ["111", "110", "101", "111"],
+    '7': ["111", "001", "001", "001"],
+    '8': ["111", "111", "101", "111"],
+    '9': ["111", "101", "111", "001"],
+}
+MINI_DIGIT_WIDTH = 3
+MINI_DIGIT_HEIGHT = 4
+
+
+def draw_mini_number(draw, value, center_x, y, color):
+    """Draw an integer using MINI_DIGIT_FONT, centered on center_x."""
+    text = str(max(0, min(999, value)))
+    width = len(text) * (MINI_DIGIT_WIDTH + 1) - 1
+    x = center_x - width // 2
+    for ch in text:
+        for row_idx, row in enumerate(MINI_DIGIT_FONT[ch]):
+            for col_idx, pixel in enumerate(row):
+                if pixel == '1':
+                    draw.point((x + col_idx, y + row_idx), fill=color)
+        x += MINI_DIGIT_WIDTH + 1
+
 
 def _draw_icon_grid(draw, x, y, grid, canopy, handle):
     for row_idx, row in enumerate(grid):
@@ -641,8 +673,8 @@ def draw_condition_icon(draw, x, y, precip, color):
     return ICON_WIDTH
 
 
-def _draw_forecast_row(draw, y, from_temp, to_temp, precip, hour):
-    """One forecast row: 'from→to' temps, target hour, umbrella on the right."""
+def _draw_forecast_row(draw, y, from_temp, to_temp, precip, hour, pop):
+    """One forecast row: 'from→to' temps, target hour, umbrella + rain % on the right."""
     color = (255, 200, 100)
     text = f"{from_temp}→{to_temp}°"
     draw_pixel_text(draw, text, 2, y, color, scale=1)
@@ -653,7 +685,12 @@ def _draw_forecast_row(draw, y, from_temp, to_temp, precip, hour):
     hour_x = 64 - ICON_WIDTH - 2 - hour_w - 1
     draw_pixel_text(draw, hour_str, hour_x, y, (120, 130, 150), scale=1)
 
-    draw_condition_icon(draw, 64 - ICON_WIDTH - 1, y - 1, precip, None)
+    icon_x = 64 - ICON_WIDTH - 1
+    icon_y = y - 1
+    draw_condition_icon(draw, icon_x, icon_y, precip, None)
+
+    # Rain probability, tiny digits directly under the umbrella.
+    draw_mini_number(draw, pop, icon_x + ICON_WIDTH // 2, icon_y + ICON_HEIGHT, (140, 160, 190))
 
 
 def draw_forecast_header(draw, weather, forecast):
@@ -670,9 +707,9 @@ def draw_forecast_header(draw, weather, forecast):
     rain_3h = forecast['precip_3h']
     rain_6h = forecast['precip_3h'] or forecast['precip_6h']
     # Row 1: now -> +3h
-    _draw_forecast_row(draw, 1, now_temp, forecast['temp_3h'], rain_3h, (now_hour + 3) % 24)
-    # Row 2: +3h -> +6h
-    _draw_forecast_row(draw, 10, forecast['temp_3h'], forecast['temp_6h'], rain_6h, (now_hour + 6) % 24)
+    _draw_forecast_row(draw, 1, now_temp, forecast['temp_3h'], rain_3h, (now_hour + 3) % 24, forecast['pop_3h'])
+    # Row 2: +3h -> +6h (pushed down 2px to leave room for row 1's rain-% readout)
+    _draw_forecast_row(draw, 12, forecast['temp_3h'], forecast['temp_6h'], rain_6h, (now_hour + 6) % 24, forecast['pop_6h'])
 
 
 def draw_weather_icon(draw, x, y, temp_str, color):
@@ -712,15 +749,15 @@ def create_task_image(tasks, scroll_offset=0):
 
     # Separator line
     for x in range(64):
-        draw.point((x, 17), fill=(50, 50, 50))
+        draw.point((x, 22), fill=(50, 50, 50))
 
     if not tasks:
         # No tasks
         msg = "НЕТ ЗАДАЧ"
-        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 32, (0, 220, 120), scale=1)
+        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 36, (0, 220, 120), scale=1)
 
     # === TASKS ===
-    y_pos = 19
+    y_pos = 24
 
     for i, task in enumerate(tasks[:3]):  # At most 3 tasks
         task_name = task['content']
@@ -750,14 +787,14 @@ def create_task_image(tasks, scroll_offset=0):
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 11  # Smaller gap between tasks
+        y_pos += 10  # Smaller gap between tasks
 
     # "+N" badge for hidden tasks when more than three are open
     hidden = len(tasks) - 3
     if hidden > 0:
         badge = f"+{hidden}"
         badge_x = 64 - get_text_width(badge) - 2
-        draw_pixel_text(draw, badge, badge_x, 48, (180, 180, 180), scale=1)
+        draw_pixel_text(draw, badge, badge_x, 49, (180, 180, 180), scale=1)
 
     # === BOTTOM PANEL ===
     # Separator line
@@ -797,15 +834,15 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
 
     # Separator line
     for x in range(64):
-        draw.point((x, 17), fill=(50, 50, 50))
+        draw.point((x, 22), fill=(50, 50, 50))
 
     if not cached_tasks:
         # No tasks
         msg = "НЕТ ЗАДАЧ"
-        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 32, (0, 220, 120), scale=1)
+        draw_pixel_text(draw, msg, (64 - get_text_width(msg)) // 2, 36, (0, 220, 120), scale=1)
 
     # === TASKS ===
-    y_pos = 19
+    y_pos = 24
 
     for i, task in enumerate(cached_tasks[:3]):  # At most 3 tasks
         task_name = task['content']
@@ -835,14 +872,14 @@ def create_task_image_with_cache(cached_tasks, cached_glucose_data, cached_weath
         clean_text = re.sub(r'[^\w\s\u0400-\u04FF]', '', task_name).strip()
         draw_scrolling_text(draw, clean_text, 12, y_pos, 50, color, scroll_offset, scale=1)
 
-        y_pos += 11  # Smaller gap between tasks
+        y_pos += 10  # Smaller gap between tasks
 
     # "+N" badge for hidden tasks when more than three are open
     hidden = len(cached_tasks) - 3
     if hidden > 0:
         badge = f"+{hidden}"
         badge_x = 64 - get_text_width(badge) - 2
-        draw_pixel_text(draw, badge, badge_x, 48, (180, 180, 180), scale=1)
+        draw_pixel_text(draw, badge, badge_x, 49, (180, 180, 180), scale=1)
 
     # === BOTTOM PANEL ===
     # Separator line
