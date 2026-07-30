@@ -3,7 +3,7 @@ import requests
 from pixoo1664 import Pixoo
 from PIL import Image, ImageDraw, ImageFont
 import textwrap
-from datetime import datetime
+from datetime import datetime, timedelta
 import io
 import base64
 
@@ -415,34 +415,79 @@ def get_weather():
         return None
 
 
-def get_forecast():
-    """Fetch the +3h and +6h forecast slots.
+_GEOCODE_CACHE = {}
 
-    OpenWeather forecasts in 3-hour steps, so slot 0 is ~+3h and slot 1 is ~+6h.
-    Returns temperatures plus a per-slot precip flag (rain/snow), or None on
-    failure.
+def _geocode_city(city):
+    """Resolve a city name to (lat, lon) via Open-Meteo's free geocoding API."""
+    if city in _GEOCODE_CACHE:
+        return _GEOCODE_CACHE[city]
+    response = requests.get(
+        "https://geocoding-api.open-meteo.com/v1/search",
+        params={"name": city, "count": 1},
+        timeout=5,
+    )
+    results = response.json().get("results")
+    if not results:
+        return None
+    coords = (results[0]["latitude"], results[0]["longitude"])
+    _GEOCODE_CACHE[city] = coords
+    return coords
+
+
+# WMO weather codes (Open-Meteo) that mean some form of precipitation.
+_PRECIP_WEATHER_CODES = set(range(51, 68)) | set(range(80, 83)) | set(range(95, 100))
+
+
+def get_forecast():
+    """Fetch the +3h and +6h forecast via Open-Meteo (free, hourly resolution).
+
+    Was OpenWeather's 3-hour-bucket forecast, whose `pop` field reported
+    100% for a slot that every other source (Open-Meteo, phone weather
+    apps) put at ~1-2% — that endpoint's precipitation probability is too
+    coarse/binary to trust. Open-Meteo gives real hourly values, so +3h/+6h
+    line up with an actual hour instead of an approximate 3-hour bucket.
     """
     try:
-        url = f"http://api.openweathermap.org/data/2.5/forecast?q={CITY}&appid={WEATHER_API_KEY}&units=metric&cnt=2"
-        response = requests.get(url, timeout=5)
+        coords = _geocode_city(CITY)
+        if not coords:
+            return None
+        lat, lon = coords
+
+        response = requests.get(
+            "https://api.open-meteo.com/v1/forecast",
+            params={
+                "latitude": lat,
+                "longitude": lon,
+                "hourly": "temperature_2m,precipitation_probability,weathercode",
+                "timezone": "auto",
+                "forecast_days": 3,
+            },
+            timeout=5,
+        )
         data = response.json()
+        times = data["hourly"]["time"]
+        temps = data["hourly"]["temperature_2m"]
+        pops = data["hourly"]["precipitation_probability"]
+        codes = data["hourly"]["weathercode"]
 
-        if response.status_code == 200 and len(data.get('list', [])) >= 2:
-            precip_conditions = ("rain", "drizzle", "thunderstorm", "snow")
-
-            def is_precip(slot):
-                return slot['weather'][0]['main'].lower() in precip_conditions
-
-            s3, s6 = data['list'][0], data['list'][1]
+        def slot_at(hours_ahead):
+            target = (datetime.now() + timedelta(hours=hours_ahead)).strftime("%Y-%m-%dT%H:00")
+            idx = times.index(target)
             return {
-                'temp_3h': round(s3['main']['temp']),
-                'temp_6h': round(s6['main']['temp']),
-                'precip_3h': is_precip(s3),
-                'precip_6h': is_precip(s6),
-                'pop_3h': round(s3.get('pop', 0) * 100),
-                'pop_6h': round(s6.get('pop', 0) * 100),
+                'temp': round(temps[idx]),
+                'pop': round(pops[idx]),
+                'precip': codes[idx] in _PRECIP_WEATHER_CODES,
             }
-        return None
+
+        s3, s6 = slot_at(3), slot_at(6)
+        return {
+            'temp_3h': s3['temp'],
+            'temp_6h': s6['temp'],
+            'precip_3h': s3['precip'],
+            'precip_6h': s6['precip'],
+            'pop_3h': s3['pop'],
+            'pop_6h': s6['pop'],
+        }
     except Exception as e:
         print(f"Error fetching forecast: {e}")
         return None
